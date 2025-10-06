@@ -9,7 +9,8 @@ import {
   Dimensions,
   Animated,
   PanResponder,
-  Linking
+  Linking,
+  Image
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,14 +18,14 @@ import { useRouter } from 'expo-router';
 import { Storage } from '../utils/storage';
 import * as MediaLibrary from 'expo-media-library';
 import { Video, ResizeMode } from 'expo-av';
-import { SavedVideo, LocationData } from '../types';
+import { SavedMedia, LocationData } from '../types';
 import { useSettings } from '../contexts/SettingsContex';
 
 const { width, height } = Dimensions.get('window');
 
 export default function VideosScreen() {
-  const [videos, setVideos] = useState<SavedVideo[]>([]);
-  const [selectedVideo, setSelectedVideo] = useState<SavedVideo | null>(null);
+  const [media, setMedia] = useState<SavedMedia[]>([]);
+  const [selectedMedia, setSelectedMedia] = useState<SavedMedia | null>(null);
   const router = useRouter();
   const { isDark, currentTheme } = useSettings();
   
@@ -75,23 +76,23 @@ export default function VideosScreen() {
   };
 
   useEffect(() => {
-    loadVideos();
+    loadMedia();
   }, []);
 
-  const loadVideos = async () => {
+  const loadMedia = async () => {
     try {
-      const savedVideos = await Storage.getVideos();
-      setVideos(savedVideos);
+      const savedMedia = await Storage.getMedia();
+      setMedia(savedMedia);
     } catch (error) {
-      console.error('Error loading videos:', error);
-      Alert.alert('Error', 'Failed to load videos');
+      console.error('Error loading media:', error);
+      Alert.alert('Error', 'Failed to load media');
     }
   };
 
-  const deleteVideo = async (video: SavedVideo) => {
+  const deleteMedia = async (mediaItem: SavedMedia) => {
     Alert.alert(
-      'Delete Video',
-      'Are you sure you want to delete this video?',
+      'Delete Media',
+      'Are you sure you want to delete this ' + mediaItem.type + '?',
       [
         { text: 'Cancel', style: 'cancel' },
         { 
@@ -99,19 +100,19 @@ export default function VideosScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await Storage.deleteVideo(video.id);
+              await Storage.deleteMedia(mediaItem.id);
               try {
-                await MediaLibrary.deleteAssetsAsync([video.uri]);
+                await MediaLibrary.deleteAssetsAsync([mediaItem.uri]);
               } catch (e) {
                 console.log('Could not delete from media library:', e);
               }
               
-              setVideos(prev => prev.filter(v => v.id !== video.id));
-              if (selectedVideo?.id === video.id) {
-                setSelectedVideo(null);
+              setMedia(prev => prev.filter(m => m.id !== mediaItem.id));
+              if (selectedMedia?.id === mediaItem.id) {
+                setSelectedMedia(null);
               }
             } catch (error) {
-              Alert.alert('Error', 'Failed to delete video');
+              Alert.alert('Error', 'Failed to delete media');
             }
           }
         },
@@ -177,11 +178,11 @@ export default function VideosScreen() {
       flex: 1,
       backgroundColor: colors.background,
     },
-    videoDetailContainer: {
+    mediaDetailContainer: {
       flex: 1,
       backgroundColor: 'black',
     },
-    videoPlayerContainer: {
+    mediaPlayerContainer: {
       height: height * 0.8,
       backgroundColor: 'black',
       position: 'relative',
@@ -189,6 +190,11 @@ export default function VideosScreen() {
     videoPlayer: {
       flex: 1,
       width: '100%',
+    },
+    imagePreview: {
+      flex: 1,
+      width: '100%',
+      resizeMode: 'contain',
     },
     backButton: {
       position: 'absolute',
@@ -280,7 +286,7 @@ export default function VideosScreen() {
       fontSize: 16,
       fontWeight: 'bold',
     },
-    videoCard: {
+    mediaCard: {
       flexDirection: 'row',
       backgroundColor: colors.card,
       borderRadius: 16,
@@ -295,7 +301,7 @@ export default function VideosScreen() {
       borderWidth: 1,
       borderColor: colors.border,
     },
-    videoThumbnail: {
+    mediaThumbnail: {
       width: 80,
       height: 60,
       backgroundColor: isDark ? '#333333' : '#444444',
@@ -304,6 +310,11 @@ export default function VideosScreen() {
       alignItems: 'center',
       marginRight: 16,
       position: 'relative',
+      overflow: 'hidden',
+    },
+    thumbnailImage: {
+      width: '100%',
+      height: '100%',
     },
     durationBadge: {
       position: 'absolute',
@@ -319,24 +330,30 @@ export default function VideosScreen() {
       fontSize: 10,
       fontWeight: 'bold',
     },
-    videoDetails: {
+    mediaDetails: {
       flex: 1,
     },
-    videoDate: {
+    mediaDate: {
       fontSize: 16,
       fontWeight: 'bold',
       color: colors.text,
     },
-    videoTime: {
+    mediaTime: {
       fontSize: 14,
       color: colors.secondaryText,
       marginTop: 2,
     },
-    videoResolution: {
+    mediaResolution: {
       fontSize: 12,
       color: colors.primary,
       marginTop: 4,
       fontWeight: '600',
+    },
+    mediaType: {
+      fontSize: 12,
+      color: colors.secondaryText,
+      marginTop: 2,
+      fontStyle: 'italic',
     },
     locationIndicator: {
       flexDirection: 'row',
@@ -413,23 +430,30 @@ export default function VideosScreen() {
     },
   });
 
-  if (selectedVideo) {
+  if (selectedMedia) {
     return (
-      <View style={styles.videoDetailContainer}>
-        {/* Video Player - Takes 80% of screen */}
-        <View style={styles.videoPlayerContainer}>
-          <Video
-            source={{ uri: selectedVideo.uri }}
-            style={styles.videoPlayer}
-            useNativeControls
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={false}
-          />
+      <View style={styles.mediaDetailContainer}>
+        {/* Media Player - Takes 80% of screen */}
+        <View style={styles.mediaPlayerContainer}>
+          {selectedMedia.type === 'video' ? (
+            <Video
+              source={{ uri: selectedMedia.uri }}
+              style={styles.videoPlayer}
+              useNativeControls
+              resizeMode={ResizeMode.CONTAIN}
+              shouldPlay={false}
+            />
+          ) : (
+            <Image
+              source={{ uri: selectedMedia.uri }}
+              style={styles.imagePreview}
+            />
+          )}
           
           {/* Back Button */}
           <TouchableOpacity 
             style={styles.backButton}
-            onPress={() => setSelectedVideo(null)}
+            onPress={() => setSelectedMedia(null)}
             activeOpacity={0.7}
           >
             <Ionicons name="arrow-back" size={24} color="white" />
@@ -455,48 +479,65 @@ export default function VideosScreen() {
             style={styles.bottomSheetContent}
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.infoTitle}>Video Information</Text>
+            <Text style={styles.infoTitle}>
+              {selectedMedia.type === 'video' ? 'Video' : 'Photo'} Information
+            </Text>
+            
+            {selectedMedia.type === 'video' && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Duration:</Text>
+                <Text style={styles.infoValue}>
+                  {selectedMedia.duration ? formatDuration(selectedMedia.duration) : 'Unknown'}
+                </Text>
+              </View>
+            )}
             
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Duration:</Text>
-              <Text style={styles.infoValue}>{formatDuration(selectedVideo.duration)}</Text>
+              <Text style={styles.infoLabel}>Type:</Text>
+              <Text style={styles.infoValue}>
+                {selectedMedia.type === 'video' ? 'Video' : 'Photo'}
+              </Text>
             </View>
-            
+
             <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Resolution:</Text>
-              <Text style={styles.infoValue}>{selectedVideo.resolution}</Text>
+              <Text style={styles.infoLabel}>
+                {selectedMedia.type === 'video' ? 'Resolution:' : 'Format:'}
+              </Text>
+              <Text style={styles.infoValue}>
+                {selectedMedia.resolution || (selectedMedia.type === 'video' ? 'Unknown' : 'Photo')}
+              </Text>
             </View>
             
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Recorded:</Text>
               <Text style={styles.infoValue}>
-                {selectedVideo.date} {selectedVideo.time}
+                {selectedMedia.date} {selectedMedia.time}
               </Text>
             </View>
 
             {/* Location Information */}
-            {selectedVideo.location && (
+            {selectedMedia.location && (
               <>
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Location:</Text>
                   <TouchableOpacity 
-                    onPress={() => openInMaps(selectedVideo.location!)}
+                    onPress={() => openInMaps(selectedMedia.location!)}
                     style={styles.locationButton}
                   >
                     <View style={styles.locationContent}>
                       <Ionicons name="location" size={16} color={colors.primary} />
                       <Text style={styles.locationText}>
-                        {formatLocation(selectedVideo.location)}
+                        {formatLocation(selectedMedia.location)}
                       </Text>
                       <Ionicons name="open-outline" size={16} color={colors.primary} />
                     </View>
                   </TouchableOpacity>
                 </View>
 
-                {selectedVideo.address && (
+                {selectedMedia.address && (
                   <View style={styles.infoRow}>
                     <Text style={styles.infoLabel}>Address:</Text>
-                    <Text style={styles.infoValue}>{selectedVideo.address}</Text>
+                    <Text style={styles.infoValue}>{selectedMedia.address}</Text>
                   </View>
                 )}
               </>
@@ -505,11 +546,13 @@ export default function VideosScreen() {
             {/* Delete Button */}
             <TouchableOpacity 
               style={styles.deleteButton}
-              onPress={() => deleteVideo(selectedVideo)}
+              onPress={() => deleteMedia(selectedMedia)}
               activeOpacity={0.7}
             >
               <Ionicons name="trash-outline" size={20} color="white" />
-              <Text style={styles.deleteButtonText}>Delete Video</Text>
+              <Text style={styles.deleteButtonText}>
+                Delete {selectedMedia.type === 'video' ? 'Video' : 'Photo'}
+              </Text>
             </TouchableOpacity>
           </ScrollView>
         </Animated.View>
@@ -526,9 +569,9 @@ export default function VideosScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
-        <Text style={styles.title}>My Videos</Text>
+        <Text style={styles.title}>My Media</Text>
         <TouchableOpacity 
-          onPress={loadVideos}
+          onPress={loadMedia}
           activeOpacity={0.7}
         >
           <Ionicons name="refresh" size={24} color={colors.primary} />
@@ -539,11 +582,11 @@ export default function VideosScreen() {
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {videos.length === 0 ? (
+        {media.length === 0 ? (
           <View style={styles.emptyState}>
-            <Ionicons name="videocam-off-outline" size={64} color={colors.secondaryText} />
-            <Text style={styles.emptyText}>No videos yet</Text>
-            <Text style={styles.emptySubtext}>Record some videos to see them here</Text>
+            <Ionicons name="images-outline" size={64} color={colors.secondaryText} />
+            <Text style={styles.emptyText}>No media yet</Text>
+            <Text style={styles.emptySubtext}>Record some videos or take photos to see them here</Text>
             <TouchableOpacity 
               style={styles.recordButton}
               onPress={() => router.back()}
@@ -553,33 +596,53 @@ export default function VideosScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          videos.map((video) => (
+          media.map((mediaItem) => (
             <TouchableOpacity
-              key={video.id}
-              style={styles.videoCard}
-              onPress={() => setSelectedVideo(video)}
+              key={mediaItem.id}
+              style={styles.mediaCard}
+              onPress={() => setSelectedMedia(mediaItem)}
               activeOpacity={0.7}
             >
-              <View style={styles.videoThumbnail}>
-                <Ionicons name="play-circle" size={40} color="white" />
-                <View style={styles.durationBadge}>
-                  <Text style={styles.durationText}>
-                    {formatDuration(video.duration)}
-                  </Text>
-                </View>
+              <View style={styles.mediaThumbnail}>
+                {mediaItem.type === 'video' ? (
+                  <>
+                    <Ionicons name="play-circle" size={40} color="white" />
+                    <View style={styles.durationBadge}>
+                      <Text style={styles.durationText}>
+                        {mediaItem.duration ? formatDuration(mediaItem.duration) : '0:00'}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Image 
+                      source={{ uri: mediaItem.uri }} 
+                      style={styles.thumbnailImage}
+                    />
+                    <Ionicons 
+                      name="image" 
+                      size={20} 
+                      color="white" 
+                      style={{ position: 'absolute' }}
+                    />
+                  </>
+                )}
               </View>
               
-              <View style={styles.videoDetails}>
-                <Text style={styles.videoDate}>
-                  {video.date}
+              <View style={styles.mediaDetails}>
+                <Text style={styles.mediaDate}>
+                  {mediaItem.date}
                 </Text>
-                <Text style={styles.videoTime}>
-                  {video.time}
+                <Text style={styles.mediaTime}>
+                  {mediaItem.time}
                 </Text>
-                <Text style={styles.videoResolution}>
-                  {video.resolution}
+                <Text style={styles.mediaResolution}>
+                  {mediaItem.resolution || (mediaItem.type === 'video' ? 'Video' : 'Photo')}
                 </Text>
-                {video.location && (
+                <Text style={styles.mediaType}>
+                  {mediaItem.type === 'video' ? 'Video' : 'Photo'}
+                </Text>
+                {mediaItem.location && (
                   <View style={styles.locationIndicator}>
                     <Ionicons name="location" size={12} color={colors.primary} />
                     <Text style={styles.locationIndicatorText}>
@@ -591,7 +654,7 @@ export default function VideosScreen() {
 
               <TouchableOpacity 
                 style={styles.deleteIcon}
-                onPress={() => deleteVideo(video)}
+                onPress={() => deleteMedia(mediaItem)}
                 activeOpacity={0.7}
               >
                 <Ionicons name="trash-outline" size={20} color={colors.danger} />

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
-import { AppSettings, SavedVideo, LocationData } from '../types';
+import { AppSettings, SavedMedia, LocationData, MediaType } from '../types';
 
 const SETTINGS_KEY = 'app_settings';
 const MEDIA_KEY = 'saved_media';
@@ -16,8 +16,8 @@ const defaultSettings: AppSettings = {
   autoDeleteDays: 0,
 };
 
-// Simple gallery saving function - no album management to avoid crashes
-async function saveToGallery(mediaUri: string, type: 'video' | 'image'): Promise<boolean> {
+// Enhanced gallery saving with album support
+async function saveToGalleryWithAlbum(mediaUri: string, type: MediaType): Promise<boolean> {
   try {
     if (!mediaUri) {
       console.warn('No media URI provided');
@@ -34,9 +34,30 @@ async function saveToGallery(mediaUri: string, type: 'video' | 'image'): Promise
       }
     }
 
-    // Simply save to gallery without album management
-    await MediaLibrary.createAssetAsync(mediaUri);
-    console.log(`${type} saved to gallery successfully`);
+    // Create asset
+    const asset = await MediaLibrary.createAssetAsync(mediaUri);
+    
+    // Create or get album
+    const albumName = type === 'video' ? 'SnapIt Videos' : 'SnapIt Photos';
+    
+    try {
+      // Try to get existing album
+      let album = await MediaLibrary.getAlbumAsync(albumName);
+      
+      if (!album) {
+        // Create new album if it doesn't exist
+        album = await MediaLibrary.createAlbumAsync(albumName, asset, false);
+      } else {
+        // Add to existing album
+        await MediaLibrary.addAssetsToAlbumAsync([asset], album, false);
+      }
+      
+      console.log(`${type} saved to gallery album: ${albumName}`);
+    } catch (albumError) {
+      console.warn('Could not save to album, saving to default gallery:', albumError);
+      // If album operations fail, at least the asset is saved to default gallery
+    }
+
     return true;
   } catch (error) {
     console.error(`Error saving ${type} to gallery:`, error);
@@ -45,7 +66,7 @@ async function saveToGallery(mediaUri: string, type: 'video' | 'image'): Promise
 }
 
 export const Storage = {
-  // Settings functions (unchanged)
+  // Settings functions
   async getSettings(): Promise<AppSettings> {
     try {
       const settings = await AsyncStorage.getItem(SETTINGS_KEY);
@@ -64,53 +85,52 @@ export const Storage = {
     }
   },
 
-  // Media functions - UPDATED
-  async getVideos(): Promise<SavedVideo[]> {
+  // Media functions - UPDATED for both videos and images
+  async getMedia(): Promise<SavedMedia[]> {
     try {
       const media = await AsyncStorage.getItem(MEDIA_KEY);
       const allMedia = media ? JSON.parse(media) : [];
       
-      // Return all videos with proper typing and fallbacks
-      return allMedia
-        .filter((item: any) => item.type === 'video')
-        .map((item: any) => ({
-          ...item,
-          date: item.date || new Date(item.createdAt).toLocaleDateString(),
-          time: item.time || new Date(item.createdAt).toLocaleTimeString(),
-          location: item.location ? (item.location as LocationData) : null,
-        }));
+      // Return all media with proper typing and fallbacks
+      return allMedia.map((item: any) => ({
+        ...item,
+        date: item.date || new Date(item.createdAt).toLocaleDateString(),
+        time: item.time || new Date(item.createdAt).toLocaleTimeString(),
+        location: item.location ? (item.location as LocationData) : null,
+        address: item.address || null,
+      }));
+    } catch (error) {
+      console.error('Error getting media:', error);
+      return [];
+    }
+  },
+
+  async getVideos(): Promise<SavedMedia[]> {
+    try {
+      const allMedia = await this.getMedia();
+      return allMedia.filter(item => item.type === 'video');
     } catch (error) {
       console.error('Error getting videos:', error);
       return [];
     }
   },
 
-  async getPhotos(): Promise<SavedVideo[]> {
+  async getPhotos(): Promise<SavedMedia[]> {
     try {
-      const media = await AsyncStorage.getItem(MEDIA_KEY);
-      const allMedia = media ? JSON.parse(media) : [];
-      
-      // Return all photos with proper typing
-      return allMedia
-        .filter((item: any) => item.type === 'image')
-        .map((item: any) => ({
-          ...item,
-          date: item.date || new Date(item.createdAt).toLocaleDateString(),
-          time: item.time || new Date(item.createdAt).toLocaleTimeString(),
-          location: item.location ? (item.location as LocationData) : null,
-        }));
+      const allMedia = await this.getMedia();
+      return allMedia.filter(item => item.type === 'image');
     } catch (error) {
       console.error('Error getting photos:', error);
       return [];
     }
   },
 
-  async saveMedia(mediaData: Omit<SavedVideo, 'id' | 'createdAt'>): Promise<string> {
+  async saveMedia(mediaData: Omit<SavedMedia, 'id' | 'createdAt'>): Promise<string> {
     try {
       const allMediaJson = await AsyncStorage.getItem(MEDIA_KEY);
       const allMedia = allMediaJson ? JSON.parse(allMediaJson) : [];
       
-      const newMedia: SavedVideo = {
+      const newMedia: SavedMedia = {
         ...mediaData,
         id: Date.now().toString(),
         createdAt: new Date().toISOString(),
@@ -120,6 +140,9 @@ export const Storage = {
       await AsyncStorage.setItem(MEDIA_KEY, JSON.stringify(allMedia));
       console.log('Media saved successfully:', newMedia.id);
       
+      // Save to gallery with album
+      saveToGalleryWithAlbum(mediaData.uri, mediaData.type);
+      
       return newMedia.id;
     } catch (error) {
       console.error('Error saving media:', error);
@@ -127,17 +150,17 @@ export const Storage = {
     }
   },
 
-  async deleteVideo(id: string): Promise<void> {
+  async deleteMedia(id: string): Promise<void> {
     try {
       const allMediaJson = await AsyncStorage.getItem(MEDIA_KEY);
       if (allMediaJson) {
         const allMedia = JSON.parse(allMediaJson);
-        const filtered = allMedia.filter((item: SavedVideo) => item.id !== id);
+        const filtered = allMedia.filter((item: SavedMedia) => item.id !== id);
         await AsyncStorage.setItem(MEDIA_KEY, JSON.stringify(filtered));
-        console.log('Video deleted:', id);
+        console.log('Media deleted:', id);
       }
     } catch (error) {
-      console.error('Error deleting video:', error);
+      console.error('Error deleting media:', error);
     }
   },
 };

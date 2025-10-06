@@ -2,6 +2,7 @@ export type VideoResolution = '720p' | '1080p' | '4K' | 'auto';
 export type Theme = 'system' | 'light' | 'dark';
 export type TimestampFormat = '12h' | '24h';
 export type CameraMode = 'video' | 'photo';
+export type MediaType = 'video' | 'image';
 
 export interface AppSettings {
   theme: Theme;
@@ -29,24 +30,26 @@ export interface VideoMetadata {
   resolution: string;
 }
 
-export interface SavedVideo {
+export interface SavedMedia {
   id: string;
   uri: string;
-  type: 'video'|'image';
+  type: MediaType;
   title?: string;
   duration?: number;
   size?: number;
   timestamp: string;
-  date?: string;
-  time?: string;
+  date: string;
+  time: string;
   location?: LocationData | null;
+  address?: string | null;
   createdAt: string;
-  savedToGallery?: boolean; // Add this field
+  savedToGallery?: boolean;
+  resolution?: string;
 }
 
 export interface PhotoMetadata {
   uri: string;
-  location: string | null;
+  location: LocationData | null;
   address: string | null;
   timestamp: string;
   date: string;

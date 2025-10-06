@@ -12,30 +12,31 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
 import { Storage } from "../utils/storage";
-import { AppSettings, LocationData } from "../types";
+import { AppSettings, LocationData, MediaType } from "../types";
 import { useFocusEffect } from "expo-router";
 
 interface CameraViewProps {
   settings: AppSettings;
 }
 
+// Video quality mapping
+const VIDEO_QUALITY_MAPPING = {
+  '720p': ExpoCamera.Constants.VideoQuality['720p'],
+  '1080p': ExpoCamera.Constants.VideoQuality['1080p'],
+  '4K': ExpoCamera.Constants.VideoQuality['2160p'],
+  'auto': ExpoCamera.Constants.VideoQuality['1080p'], // Default to 1080p for auto
+};
+
 const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
   const [facing, setFacing] = useState<CameraType>(CameraType.back);
   const [isRecording, setIsRecording] = useState(false);
-  const [hasCameraPermission, setHasCameraPermission] = useState<
-    boolean | null
-  >(null);
-  const [hasAudioPermission, setHasAudioPermission] = useState<boolean | null>(
-    null
-  );
-  const [hasLocationPermission, setHasLocationPermission] =
-    useState<boolean>(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [hasAudioPermission, setHasAudioPermission] = useState<boolean | null>(null);
+  const [hasLocationPermission, setHasLocationPermission] = useState<boolean>(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>("");
   const [currentDate, setCurrentDate] = useState<string>("");
-  const [currentLocation, setCurrentLocation] = useState<LocationData | null>(
-    null
-  );
+  const [currentLocation, setCurrentLocation] = useState<LocationData | null>(null);
   const [currentAddress, setCurrentAddress] = useState<string>("");
   const [recordingDuration, setRecordingDuration] = useState<number>(0);
   const [cameraKey, setCameraKey] = useState<number>(0);
@@ -46,28 +47,6 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
   const recordingIntervalRef = useRef<NodeJS.Timeout>();
   const locationWatchRef = useRef<Location.LocationSubscription>();
   const isMountedRef = useRef<boolean>(true);
-
-  // Save to gallery
-  const saveToGallery = async (
-    mediaUri: string,
-    type: "video" | "image"
-  ): Promise<boolean> => {
-    try {
-      if (!mediaUri) return false;
-      const { status } = await MediaLibrary.getPermissionsAsync();
-      if (status !== "granted") {
-        const { status: newStatus } =
-          await MediaLibrary.requestPermissionsAsync();
-        if (newStatus !== "granted") return false;
-      }
-      await MediaLibrary.createAssetAsync(mediaUri);
-      console.log(`${type} saved to gallery`);
-      return true;
-    } catch (error) {
-      console.error(`Error saving ${type} to gallery:`, error);
-      return false;
-    }
-  };
 
   // Update date and time
   const updateDateTime = useCallback(() => {
@@ -225,9 +204,11 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
   const takePicture = async () => {
     if (cameraRef.current && cameraReady && isMountedRef.current) {
       try {
+        // Use optimized quality for images (0.7 for balance between quality and size)
         const photo = await cameraRef.current.takePictureAsync({
-          quality: 0.8,
+          quality: 0.7,
           exif: true,
+          skipProcessing: false, // Enable processing for better optimization
         });
         if (photo?.uri) {
           await Storage.saveMedia({
@@ -237,11 +218,10 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
             location: currentLocation,
             address: currentAddress,
             timestamp: new Date().toISOString(),
-            resolution: settings.videoResolution,
+            resolution: 'Photo',
             date: new Date().toLocaleDateString(),
             time: new Date().toLocaleTimeString(),
           });
-          saveToGallery(photo.uri, "image");
           Alert.alert("Success", "Photo saved!", [{ text: "OK" }]);
         }
       } catch (error) {
@@ -275,8 +255,13 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
           if (isMountedRef.current) setRecordingDuration((prev) => prev + 1);
         }, 1000);
 
+        // Use the selected video resolution
+        const videoQuality = VIDEO_QUALITY_MAPPING[settings.videoResolution];
+        console.log(`Recording with quality: ${settings.videoResolution} (${videoQuality})`);
+
         const video = await cameraRef.current.recordAsync({
-          quality: ExpoCamera.Constants.VideoQuality["1080p"],
+          quality: videoQuality,
+          maxDuration: 300, // 5 minutes max
         });
 
         if (video?.uri) {
@@ -320,7 +305,6 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
         time: new Date().toLocaleTimeString(),
       });
       Alert.alert("Success", "Video saved!", [{ text: "OK" }]);
-      saveToGallery(video.uri, "video");
     } catch (error) {
       console.error("Error saving video:", error);
       Alert.alert("Error", "Failed to save video");
@@ -392,6 +376,9 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
           <View style={styles.datetimeContainer}>
             <Text style={styles.dateText}>{currentDate}</Text>
             <Text style={styles.timeText}>{currentTime}</Text>
+            <Text style={styles.resolutionText}>
+              {settings.videoResolution} {settings.defaultMode === 'video' ? 'Video' : 'Photo'}
+            </Text>
           </View>
           {isRecording && (
             <View style={styles.recordingContainer}>
@@ -472,7 +459,6 @@ const CameraView: React.FC<CameraViewProps> = ({ settings }) => {
   );
 };
 
-// Styles unchanged
 const styles = StyleSheet.create({
   container: { flex: 1 },
   camera: { flex: 1 },
@@ -492,6 +478,7 @@ const styles = StyleSheet.create({
   datetimeContainer: { flex: 1 },
   dateText: { color: "white", fontSize: 14, fontWeight: "500" },
   timeText: { color: "white", fontSize: 18, fontWeight: "600" },
+  resolutionText: { color: "white", fontSize: 12, fontWeight: "400", marginTop: 4 },
   recordingContainer: {
     alignItems: "center",
     backgroundColor: "rgba(255,0,0,0.3)",

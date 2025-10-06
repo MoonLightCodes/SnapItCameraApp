@@ -1,7 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Storage } from '../utils/storage';
 import { AppSettings, Theme } from '../types';
+import { Storage } from '../utils/storage';
 import { useColorScheme } from 'react-native';
+
+interface SettingsContextType {
+  settings: AppSettings;
+  updateSettings: (newSettings: AppSettings) => void;
+  isDark: boolean;
+  currentTheme: Theme;
+}
 
 const defaultSettings: AppSettings = {
   theme: 'system',
@@ -9,22 +16,21 @@ const defaultSettings: AppSettings = {
   videoResolution: '1080p',
   timestampFormat: '24h',
   timezone: 'device',
-  locationTagging: false,
+  locationTagging: true,
   autoDeleteDays: 0,
 };
-
-interface SettingsContextType {
-  settings: AppSettings;
-  updateSettings: (newSettings: Partial<AppSettings>) => void;
-  isDark: boolean;
-  currentTheme: Theme;
-}
 
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const systemColorScheme = useColorScheme();
+  
+  const currentTheme = settings.theme === 'system' 
+    ? (systemColorScheme || 'light') 
+    : settings.theme;
+  
+  const isDark = currentTheme === 'dark';
 
   useEffect(() => {
     loadSettings();
@@ -33,30 +39,23 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const loadSettings = async () => {
     try {
       const savedSettings = await Storage.getSettings();
-      if (savedSettings) {
-        setSettings(savedSettings);
-      }
+      setSettings(savedSettings);
     } catch (error) {
       console.error('Error loading settings:', error);
     }
   };
 
-  const updateSettings = async (newSettings: Partial<AppSettings>) => {
-    const updatedSettings = { ...settings, ...newSettings };
-    setSettings(updatedSettings);
-    await Storage.saveSettings(updatedSettings);
+  const updateSettings = async (newSettings: AppSettings) => {
+    try {
+      setSettings(newSettings);
+      await Storage.saveSettings(newSettings);
+    } catch (error) {
+      console.error('Error saving settings:', error);
+    }
   };
 
-  const isDark = settings.theme === 'dark' || (settings.theme === 'system' && systemColorScheme === 'dark');
-  const currentTheme = settings.theme;
-
   return (
-    <SettingsContext.Provider value={{ 
-      settings, 
-      updateSettings, 
-      isDark, 
-      currentTheme 
-    }}>
+    <SettingsContext.Provider value={{ settings, updateSettings, isDark, currentTheme }}>
       {children}
     </SettingsContext.Provider>
   );
@@ -64,7 +63,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
 
 export const useSettings = (): SettingsContextType => {
   const context = useContext(SettingsContext);
-  if (!context) {
+  if (context === undefined) {
     throw new Error('useSettings must be used within a SettingsProvider');
   }
   return context;
