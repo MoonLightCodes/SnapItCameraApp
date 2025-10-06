@@ -21,7 +21,8 @@
         "NSCameraUsageDescription": "This app needs access to camera to record videos and take photos.",
         "NSMicrophoneUsageDescription": "This app needs access to microphone to record audio with videos.",
         "NSPhotoLibraryUsageDescription": "This app needs access to photo library to save and manage your media.",
-        "NSLocationWhenInUseUsageDescription": "This app uses location to tag your media with location data."
+        "NSLocationWhenInUseUsageDescription": "This app uses location to tag your media with location data.",
+        "NSPhotoLibraryAddUsageDescription": "Allow $(PRODUCT_NAME) to save photos"
       }
     },
     "android": {
@@ -35,8 +36,10 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
-      ]
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_MEDIA_LOCATION"
+      ],
+      "package": "com.poornachanderreddy.snapit"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -50,13 +53,26 @@
           "recordAudioAndroid": true
         }
       ],
-      "expo-media-library",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow SnapIt to access your photos.",
+          "savePhotosPermission": "Allow SnapIt to save photos and videos to your gallery.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
       [
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Allow SnapIt to use your location."
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c4c2073d-bdc5-4735-90c1-21d8290ed7ca"
+      }
+    }
   }
 }

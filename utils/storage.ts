@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as MediaLibrary from 'expo-media-library';
+import { Platform } from 'react-native';
 import { AppSettings, SavedVideo, LocationData } from '../types';
 
 const SETTINGS_KEY = 'app_settings';
@@ -14,8 +16,36 @@ const defaultSettings: AppSettings = {
   autoDeleteDays: 0,
 };
 
+// Simple gallery saving function - no album management to avoid crashes
+async function saveToGallery(mediaUri: string, type: 'video' | 'image'): Promise<boolean> {
+  try {
+    if (!mediaUri) {
+      console.warn('No media URI provided');
+      return false;
+    }
+
+    // Check permissions
+    const { status } = await MediaLibrary.getPermissionsAsync();
+    if (status !== 'granted') {
+      const { status: newStatus } = await MediaLibrary.requestPermissionsAsync();
+      if (newStatus !== 'granted') {
+        console.warn('Media library permission denied');
+        return false;
+      }
+    }
+
+    // Simply save to gallery without album management
+    await MediaLibrary.createAssetAsync(mediaUri);
+    console.log(`${type} saved to gallery successfully`);
+    return true;
+  } catch (error) {
+    console.error(`Error saving ${type} to gallery:`, error);
+    return false;
+  }
+}
+
 export const Storage = {
-  // Settings functions
+  // Settings functions (unchanged)
   async getSettings(): Promise<AppSettings> {
     try {
       const settings = await AsyncStorage.getItem(SETTINGS_KEY);
@@ -34,19 +64,19 @@ export const Storage = {
     }
   },
 
-  // Media functions
+  // Media functions - UPDATED
   async getVideos(): Promise<SavedVideo[]> {
     try {
       const media = await AsyncStorage.getItem(MEDIA_KEY);
       const allMedia = media ? JSON.parse(media) : [];
-      // Return only videos with proper typing
+      
+      // Return all videos with proper typing and fallbacks
       return allMedia
         .filter((item: any) => item.type === 'video')
         .map((item: any) => ({
           ...item,
-          date: item.date || new Date(item.timestamp).toLocaleDateString(),
-          time: item.time || new Date(item.timestamp).toLocaleTimeString(),
-          // Ensure location is properly typed
+          date: item.date || new Date(item.createdAt).toLocaleDateString(),
+          time: item.time || new Date(item.createdAt).toLocaleTimeString(),
           location: item.location ? (item.location as LocationData) : null,
         }));
     } catch (error) {
@@ -55,7 +85,27 @@ export const Storage = {
     }
   },
 
-  async saveMedia(mediaData: Omit<SavedVideo, 'id' | 'createdAt'>): Promise<void> {
+  async getPhotos(): Promise<SavedVideo[]> {
+    try {
+      const media = await AsyncStorage.getItem(MEDIA_KEY);
+      const allMedia = media ? JSON.parse(media) : [];
+      
+      // Return all photos with proper typing
+      return allMedia
+        .filter((item: any) => item.type === 'image')
+        .map((item: any) => ({
+          ...item,
+          date: item.date || new Date(item.createdAt).toLocaleDateString(),
+          time: item.time || new Date(item.createdAt).toLocaleTimeString(),
+          location: item.location ? (item.location as LocationData) : null,
+        }));
+    } catch (error) {
+      console.error('Error getting photos:', error);
+      return [];
+    }
+  },
+
+  async saveMedia(mediaData: Omit<SavedVideo, 'id' | 'createdAt'>): Promise<string> {
     try {
       const allMediaJson = await AsyncStorage.getItem(MEDIA_KEY);
       const allMedia = allMediaJson ? JSON.parse(allMediaJson) : [];
@@ -66,11 +116,14 @@ export const Storage = {
         createdAt: new Date().toISOString(),
       };
       
-      allMedia.push(newMedia);
+      allMedia.unshift(newMedia); // Add to beginning for newest first
       await AsyncStorage.setItem(MEDIA_KEY, JSON.stringify(allMedia));
       console.log('Media saved successfully:', newMedia.id);
+      
+      return newMedia.id;
     } catch (error) {
       console.error('Error saving media:', error);
+      throw error;
     }
   },
 

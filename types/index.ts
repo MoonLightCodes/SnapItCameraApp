@@ -32,16 +32,16 @@ export interface VideoMetadata {
 export interface SavedVideo {
   id: string;
   uri: string;
-  type: 'video' | 'image';
-  duration: number;
-  location: LocationData | null;
-  address: string | null;
+  type: 'video'|'image';
+  title?: string;
+  duration?: number;
+  size?: number;
   timestamp: string;
-  resolution: string;
-  date: string;
-  time: string;
+  date?: string;
+  time?: string;
+  location?: LocationData | null;
   createdAt: string;
-  metadata?: VideoMetadata;
+  savedToGallery?: boolean; // Add this field
 }
 
 export interface PhotoMetadata {
